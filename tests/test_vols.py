@@ -73,8 +73,28 @@ class Releve(unittest.TestCase):
             self.lancer(api(J - timedelta(days=i)), J - timedelta(days=i))
         _, stable = self.lancer(api(J))
         _, baisse = self.lancer(api(J, 0.6))
-        self.assertTrue(all("sous le prix habituel" in t["alerte"] for t in baisse["trajets"]))
+        self.assertTrue(all(t["alerte"]["ecart"] <= -15 for t in baisse["trajets"]))
         self.assertFalse(any(t["alerte"] for t in stable["trajets"]))
+
+
+    def test_google_seul(self):
+        env = {"SERPAPI_KEY": "x"}
+        for i in range(18):
+            j = J + timedelta(days=i)
+            _, r = self.lancer(api(j), j, env)
+        self.assertTrue(all(t["meilleure"]["habituel"] for t in r["trajets"]))
+        self.assertTrue(all(len(t["mois"]) >= 7 for t in r["trajets"] if t["code"] != "SXB"))
+        self.assertFalse(any(t["alerte"] for t in r["trajets"]))
+        j = J + timedelta(days=18)
+        _, r = self.lancer(api(j, 0.7), j, env)
+        self.assertTrue(any(t["alerte"] for t in r["trajets"]))
+
+    def test_recherches_en_plus(self):
+        self.lancer(api(J), env={"SERPAPI_KEY": "x"})
+        self.lancer(api(J), env={"SERPAPI_KEY": "x", "RECHERCHES_EN_PLUS": "28"})
+        self.assertEqual(json.loads((self.d / "quota.json").read_text())["2027-01-31"], 35)
+        lignes = lire_csv(self.d / "offres.csv")
+        self.assertEqual(len(lignes), len({(o["dest"], o["depart"], o["retour"]) for o in lignes}))
 
 
 class Unites(unittest.TestCase):

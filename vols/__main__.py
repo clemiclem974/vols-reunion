@@ -71,67 +71,94 @@ def releve_aviasales(cfg, jeton, auj):
     return lignes, f"{len(lignes)} prix relevés" + (f", {echecs} recherches en échec" if echecs else "")
 
 
-def dates_google(cfg, auj, dest, duree, connues, rang):
-    """Le voyage le moins cher déjà repéré ; sinon une date qui balaie la période."""
-    candidates = [o for o in connues if o["dest"] == dest and int(o["duree"]) == duree]
+def voyage_a_verifier(cfg, auj, dest, connues, essais, faits):
+    """(durée, départ, retour) : le mois et la durée vérifiés il y a le plus longtemps.
+    Une date qui a donné un prix est gardée, pour suivre le même voyage dans le temps."""
+    choix = []
+    for mois in mois_a_couvrir(auj, cfg["mois_a_avance"])[1:]:
+        for duree in cfg["durees_jours"]:
+            cle = f"{dest}|{mois[:7]}|{duree}"
+            if cle not in faits:
+                e = essais.get(cle, {"jour": "", "vides": 0})
+                choix.append((e["jour"], len(choix), cle, mois, duree, e))
+    if not choix:
+        return None
+    # Le premier essai d'une destination commence à un mois différent selon le jour.
+    neufs = [c for c in choix if not c[0]]
+    _, _, cle, mois, duree, e = neufs[auj.toordinal() * 5 % len(neufs)] if neufs else min(choix)
+    candidates = [o for o in connues if o["dest"] == dest and int(o["duree"]) == duree and o["depart"][:7] == mois[:7]]
     if candidates:
         o = min(candidates, key=lambda x: x["prix"])
-        return o["depart"], o["retour"]
-    portee = (fin(auj, cfg["mois_a_avance"]) - auj).days - 14
-    depart = auj + timedelta(days=14 + (rang * 37) % portee)
-    return depart.isoformat(), (depart + timedelta(days=duree)).isoformat()
+        return cle, duree, o["depart"], o["retour"]
+    # Après un essai vide, on change de jour de la semaine.
+    depart = date.fromisoformat(mois) + timedelta(days=(9 + 5 * e["vides"]) % 28)
+    return cle, duree, depart.isoformat(), (depart + timedelta(days=duree)).isoformat()
 
 
-def releve_google(cfg, cle, auj, connues, quota):
+def releve_google(cfg, cle_api, auj, connues, quota, essais, histos, supplement=0):
     mois, jour = auj.isoformat()[:7], auj.isoformat()
 
     def utiliser():
-        if quota.get(jour, 0) >= cfg["google_max_par_jour"] or quota.get(mois, 0) >= cfg["google_max_par_mois"]:
+        if (quota.get(jour, 0) >= cfg["google_max_par_jour"] + supplement
+                or quota.get(mois, 0) >= cfg["google_max_par_mois"]):
             raise QuotaAtteint
         quota[jour] = quota.get(jour, 0) + 1
         quota[mois] = quota.get(mois, 0) + 1
 
-    g = Google(cle, cfg["devise"], utiliser)
-    lignes, vendeurs, trouves, erreurs = [], [], {}, []
-    n = auj.toordinal()
-    duree = cfg["durees_jours"][n % len(cfg["durees_jours"])]
+    g = Google(cle_api, cfg["devise"], utiliser)
+    lignes, vendeurs, erreurs, vides, faits, note = [], [], [], 0, set(), ""
     dests = [d["code"] for d in cfg["destinations"]]
-    tour = n % len(dests)
-    ordre = dests[tour:] + dests[:tour]
-    note = ""
     try:
-        for i, dest in enumerate(ordre):
-            dep, ret = dates_google(cfg, auj, dest, duree, connues, n + i)
-            try:
-                t = g.chercher(cfg["origine"], dest, dep, ret)
-            except ErreurSource as e:
-                erreurs.append(str(e))
-                continue
-            if t:
-                trouves[dest] = t
-                lignes.append({"source": "google", "dest": dest, "duree": duree, "depart": dep, "retour": ret,
-                               "prix": t["prix"], "escales": t["escales"], "vendeur": "",
-                               "habituel_bas": (t["habituel"] or [""])[0]})
-        if erreurs and len(erreurs) == len(ordre):
-            raise ErreurSource(erreurs[0])
-        # Une destination par jour, à tour de rôle : comparaison entre sites.
-        cible = next((d for d in ordre if d in trouves), None)
-        if cible:
-            base = trouves[cible]["base"]
-            try:
-                for v in g.vendeurs(trouves[cible]):
-                    vendeurs.append({"jour": jour, "dest": cible, "depart": base["outbound_date"],
-                                     "retour": base["return_date"], **v})
-            except ErreurSource as e:
-                erreurs.append(str(e))
-            if vendeurs:
-                ligne = next(x for x in lignes if x["dest"] == cible)
-                ligne["prix"], ligne["vendeur"] = vendeurs[0]["prix"], vendeurs[0]["vendeur"]
+        for passage in range(1 + supplement // cfg["google_max_par_jour"]):
+            tour = (auj.toordinal() + passage) % len(dests)
+            ordre, trouves = dests[tour:] + dests[:tour], {}
+            for dest in ordre:
+                v = voyage_a_verifier(cfg, auj, dest, connues, essais, faits)
+                if not v:
+                    continue
+                cle, duree, dep, ret = v
+                faits.add(cle)
+                try:
+                    t = g.chercher(cfg["origine"], dest, dep, ret)
+                except ErreurSource as e:
+                    erreurs.append(str(e))
+                    continue
+                essais[cle] = {"jour": jour, "vides": essais.get(cle, {}).get("vides", 0) + (not t)}
+                if not t:
+                    vides += 1
+                    continue
+                points = dict(histos.get(f"{dest}|{dep}|{ret}", []))
+                for p in t["historique"]:
+                    points[datetime.fromtimestamp(p[0], ZoneInfo("Indian/Reunion")).date().isoformat()] = p[1]
+                points[jour] = t["prix"]
+                histos[f"{dest}|{dep}|{ret}"] = sorted(points.items())
+                ligne = {"source": "google", "dest": dest, "duree": duree, "depart": dep, "retour": ret,
+                         "prix": t["prix"], "escales": t["escales"], "vendeur": "",
+                         "habituel_bas": (t["habituel"] or [""])[0]}
+                lignes.append(ligne)
+                trouves[dest] = (t, ligne)
+            if erreurs and not lignes and not vides:
+                raise ErreurSource(erreurs[0])
+            # Une destination par passage, à tour de rôle : comparaison entre sites.
+            cible = next((d for d in ordre if d in trouves), None)
+            if cible:
+                t, ligne = trouves[cible]
+                try:
+                    sites = g.vendeurs(t)
+                except ErreurSource as e:
+                    erreurs.append(str(e))
+                    continue
+                vendeurs += [{"jour": jour, "dest": cible, "depart": ligne["depart"], "retour": ligne["retour"], **s}
+                             for s in sites]
+                if sites:
+                    ligne["prix"], ligne["vendeur"] = sites[0]["prix"], sites[0]["vendeur"]
     except QuotaAtteint:
         note = ", limite de recherches atteinte"
+    if vides:
+        note += f", {vides} sans vol à la date essayée"
     if erreurs:
         note += f", {len(erreurs)} recherches en échec"
-    return lignes, vendeurs, f"{len(lignes)} prix relevés, {len(vendeurs)} sites comparés{note}"
+    return lignes, vendeurs, f"{len(lignes)} prix relevés, {len(vendeurs)} prix de sites comparés{note}"
 
 
 def autonome(site, donnees):
@@ -149,7 +176,9 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
     dossier.mkdir(exist_ok=True)
     f_offres, f_vendeurs, f_quota = dossier / "offres.csv", dossier / "vendeurs.csv", dossier / "quota.json"
     offres, vendeurs = lire_csv(f_offres), lire_csv(f_vendeurs)
-    quota = json.loads(f_quota.read_text()) if f_quota.exists() else {}
+    f_essais, f_histos = dossier / "essais.json", dossier / "historiques.json"
+    quota, essais, histos = (json.loads(f.read_text()) if f.exists() else {} for f in (f_quota, f_essais, f_histos))
+    supplement = max(0, min(28, int(env.get("RECHERCHES_EN_PLUS") or 0)))
     etat, nouvelles, nouveaux, reussites = {}, [], [], 0
 
     jeton, cle = env.get("TRAVELPAYOUTS_TOKEN", "").strip(), env.get("SERPAPI_KEY", "").strip()
@@ -160,10 +189,11 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
         except ErreurSource as e:
             etat["Aviasales"] = f"en panne : {e}"
     else:
-        etat["Aviasales"] = "clé absente"
+        etat["Aviasales"] = "non utilisé"
     if cle:
         try:
-            l, nouveaux, etat["Google Flights"] = releve_google(cfg, cle, auj, nouvelles, quota)
+            l, nouveaux, etat["Google Flights"] = releve_google(
+                cfg, cle, auj, nouvelles, quota, essais, histos, supplement)
             nouvelles = nouvelles + l
             reussites += 1
         except ErreurSource as e:
@@ -173,15 +203,19 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
 
     j = auj.isoformat()
     # Relancer le même jour remplace le relevé de chaque source qui a répondu.
-    sources = {o["source"] for o in nouvelles}
-    offres = [o for o in offres if o["jour"] != j or o["source"] not in sources]
+    voyage = lambda o: (o["source"], *((o["dest"], o["depart"], o["retour"]) if o["source"] == "google" else ()))
+    remplaces = {voyage(o) for o in nouvelles}
+    offres = [o for o in offres if o["jour"] != j or voyage(o) not in remplaces]
     offres += [{c: {"jour": j, **o}.get(c, "") for c in OFFRES} for o in nouvelles]
     cles = {(v["dest"], v["depart"], v["retour"]) for v in nouveaux}
     vendeurs = [v for v in vendeurs if v["jour"] != j or (v["dest"], v["depart"], v["retour"]) not in cles] + nouveaux
     ecrire_csv(f_offres, OFFRES, offres)
     ecrire_csv(f_vendeurs, VENDEURS, vendeurs)
     f_quota.write_text(json.dumps({k: v for k, v in quota.items() if k[:7] == j[:7]}, indent=1) + "\n")
-    donnees = analyse.resume(cfg, offres, vendeurs, auj, etat)
+    f_essais.write_text(json.dumps({k: v for k, v in essais.items() if k.split("|")[1] >= j[:7]}, indent=0) + "\n")
+    histos = {k: v for k, v in histos.items() if k.split("|")[1] >= j}
+    f_histos.write_text("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(histos.items())) + "\n}\n")
+    donnees = analyse.resume(cfg, offres, vendeurs, histos, auj, etat)
     (site / "data.json").write_text(json.dumps(donnees, ensure_ascii=False) + "\n", encoding="utf-8")
     autonome(site, donnees)
     for nom, e in etat.items():

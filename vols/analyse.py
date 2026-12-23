@@ -11,65 +11,78 @@ def _j(t):
     return date.fromisoformat(t)
 
 
-def resume(cfg, offres, vendeurs, aujourdhui, etat):
-    """Les prix de Google portent sur une seule date de voyage : ils ne servent pas à
-    calculer le prix habituel, pour ne pas mélanger des voyages différents."""
+def resume(cfg, offres, vendeurs, histos, aujourdhui, etat):
     sorties = []
     for d in cfg["destinations"]:
         for duree in cfg["durees_jours"]:
             lignes = [o for o in offres if o["dest"] == d["code"] and int(o["duree"]) == duree]
             sorties.append({"code": d["code"], "nom": d["nom"], "duree": duree,
-                            **_trajet(cfg, lignes, aujourdhui)})
+                            **_trajet(cfg, lignes, vendeurs, histos, aujourdhui)})
     return {"maj": aujourdhui.isoformat(), "etat": etat, "seuil": cfg["baisse_nette_pct"],
-            "min_jours": cfg["historique_min_jours"], "devise": cfg["devise"],
+            "min_jours": cfg["historique_min_jours"], "devise": cfg["devise"], "validite": VALIDITE["google"],
             "trajets": sorties, "sites": sites(vendeurs), "comparaisons": dernieres(cfg, vendeurs)}
 
 
-def _trajet(cfg, lignes, auj):
-    recentes = [o for o in lignes if _j(o["jour"]) >= auj - timedelta(days=1) and _j(o["depart"]) >= auj]
-    # Un même voyage relevé hier et aujourd'hui : seul le dernier relevé compte.
+# Âge maximal d'un prix affiché. Google vérifie chaque mois et durée tous les 18 jours environ.
+VALIDITE = {"google": 20, "aviasales": 1}
+
+
+def _habituel(cfg, points, jour):
+    """Médiane des 60 jours qui précèdent, si l'historique suffit."""
+    passe = [p for j, p in points if jour - timedelta(days=60) <= _j(j) < jour]
+    return median(passe) if len(passe) >= cfg["historique_min_jours"] else None
+
+
+def _trajet(cfg, lignes, vendeurs, histos, auj):
+    # Pour un même voyage, seul le dernier relevé compte.
     par_voyage = {}
-    for o in sorted(recentes, key=lambda o: o["jour"]):
-        par_voyage[(o["source"], o["depart"], o["retour"])] = o
+    for o in sorted(lignes, key=lambda o: o["jour"]):
+        if _j(o["jour"]) >= auj - timedelta(days=VALIDITE[o["source"]]) and _j(o["depart"]) >= auj:
+            par_voyage[(o["source"], o["depart"], o["retour"])] = dict(o)
     recentes = sorted(par_voyage.values(), key=lambda o: float(o["prix"]))
+
     minis = defaultdict(lambda: float("inf"))
     for o in lignes:
         if o["source"] == "aviasales":
             minis[o["jour"]] = min(minis[o["jour"]], float(o["prix"]))
-    courbe = [[j, p] for j, p in sorted(minis.items())]
-    passe = [p for j, p in courbe if auj - timedelta(days=60) <= _j(j) < auj]
-    habituel = median(passe) if len(passe) >= cfg["historique_min_jours"] else None
-    actuel = minis.get(auj.isoformat())
-    ecart = round(100 * (actuel / habituel - 1)) if habituel and actuel else None
-    alerte = ""
-    if ecart is not None and ecart <= -cfg["baisse_nette_pct"]:
-        alerte = f"{-ecart} % sous le prix habituel"
+    tous = sorted(minis.items())
+
+    # Chaque voyage est comparé à son propre passé, jamais à d'autres dates.
+    alertes = []
     for o in recentes:
-        bas = o.get("habituel_bas")
-        if not alerte and bas and float(o["prix"]) <= float(bas) * (1 - cfg["baisse_nette_pct"] / 100):
-            alerte = "Nettement sous la fourchette habituelle de Google pour ces dates"
+        jour = _j(o["jour"])
+        points = tous if o["source"] == "aviasales" else histos.get(f'{o["dest"]}|{o["depart"]}|{o["retour"]}', [])
+        o["courbe"], o["habituel"] = points[-180:], _habituel(cfg, points, jour)
+        o["ecart"] = round(100 * (float(o["prix"]) / o["habituel"] - 1)) if o["habituel"] else None
+        o["bagage"] = next((v["bagage"] for v in reversed(vendeurs) if o["vendeur"] and
+                            all(v[c] == o[c] for c in ("jour", "dest", "depart", "retour", "vendeur"))), "")
+        if o["ecart"] is not None and o["ecart"] <= -cfg["baisse_nette_pct"] and jour >= auj - timedelta(days=2):
+            alertes.append({k: o[k] for k in ("depart", "retour", "prix", "ecart")})
     mois = {}
     for o in recentes:
         mois.setdefault(o["depart"][:7], float(o["prix"]))
-    return {"meilleure": recentes[0] if recentes else None, "habituel": habituel, "ecart": ecart,
-            "alerte": alerte, "jours_suivis": len(courbe), "courbe": courbe[-180:],
-            "mois": sorted(mois.items()), "delais": _delais(cfg, lignes, len(courbe))}
+    series = [(o["depart"][:7], _j(o["depart"]), _j(o["jour"]), float(o["prix"]))
+              for o in lignes if o["source"] == "aviasales"] if len(tous) >= 90 else []
+    for o in lignes:
+        cle = f'{o["dest"]}|{o["depart"]}|{o["retour"]}'
+        if o["source"] == "google" and len(histos.get(cle, [])) >= 90:
+            series += [(cle, _j(o["depart"]), _j(j), float(p)) for j, p in histos[cle]]
+    for o in recentes[1:]:
+        o.pop("courbe")
+    return {"meilleure": recentes[0] if recentes else None,
+            "alerte": min(alertes, key=lambda a: a["ecart"]) if alertes else None,
+            "mois": sorted(mois.items()), "delais": _delais(set(series))}
 
 
-def _delais(cfg, lignes, jours):
-    """Prix médian selon l'avance à la réservation, comparé au même mois de départ."""
-    if jours < 90:
-        return []
-    par_mois = defaultdict(list)
-    lignes = [o for o in lignes if o["source"] == "aviasales"]
-    for o in lignes:
-        par_mois[o["depart"][:7]].append(float(o["prix"]))
-    indices = defaultdict(list)
-    for o in lignes:
-        avance = (_j(o["depart"]) - _j(o["jour"])).days
-        nom = next((n for a, b, n in DELAIS if a <= avance <= b), None)
+def _delais(series):
+    """Prix selon l'avance à la réservation, comparé à la médiane du même voyage."""
+    groupes, indices = defaultdict(list), defaultdict(list)
+    for cle, _, _, prix in series:
+        groupes[cle].append(prix)
+    for cle, depart, jour, prix in series:
+        nom = next((n for a, b, n in DELAIS if a <= (depart - jour).days <= b), None)
         if nom:
-            indices[nom].append(float(o["prix"]) / median(par_mois[o["depart"][:7]]))
+            indices[nom].append(prix / median(groupes[cle]))
     return [[n, round(100 * (median(indices[n]) - 1))] for *_, n in DELAIS if len(indices[n]) >= 14]
 
 

@@ -44,7 +44,7 @@ const add=(p,...k)=>(p.append(...k.filter(Boolean)),p);
 function tableau(tetes,lignes){const t=E('table'),h=t.createTHead().insertRow(),b=t.createTBody();tetes.forEach(([x,n])=>{const c=E('th',n?'n':'',x);c.scope='col';h.append(c)});
  for(const l of lignes){const r=b.insertRow();l.forEach((x,i)=>r.append(E('td',tetes[i][1]?'n':'',x)))}return t}
 function courbe(boite,pts){
- const NS='http://www.w3.org/2000/svg',s=document.createElementNS(NS,'svg'),tip=E('div','tip');tip.hidden=true;s.setAttribute('role','img');s.setAttribute('aria-label',`Prix le plus bas relevé chaque jour, de ${eur(pts[0][1])} à ${eur(pts.at(-1)[1])}`);boite.append(s,tip);
+ const NS='http://www.w3.org/2000/svg',s=document.createElementNS(NS,'svg'),tip=E('div','tip');tip.hidden=true;s.setAttribute('role','img');s.setAttribute('aria-label',`Évolution du prix, de ${eur(pts[0][1])} à ${eur(pts.at(-1)[1])}`);boite.append(s,tip);
  const n=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;s.append(e);return e};let X,Y,c,l;
  const draw=()=>{const w=s.clientWidth;if(!w)return;s.replaceChildren();const v=pts.map(p=>p[1]),lo=Math.min(...v),hi=Math.max(...v),d=hi-lo||hi*.1||1;const g=52;
   const t=pts.map(p=>+new Date(p[0]));X=i=>g+(w-g-8)*(t[i]-t[0])/(t.at(-1)-t[0]||1);Y=p=>140-120*(p-lo)/d;
@@ -58,17 +58,17 @@ function courbe(boite,pts){
 }
 function carte(t){
  const a=E('article'),g=E('div'),o=t.meilleure;add(a,g);add(g,E('h2','',t.nom));
- if(!o){add(g,E('p','soft','Aucun prix trouvé hier ou aujourd\'hui pour cette durée.'));add(a,E('div'),E('div'));return a}
- add(g,E('div','prix',eur(o.prix)),t.alerte&&E('p','al','▼ '+t.alerte),E('p','',`Du ${jour(o.depart,court)} au ${jour(o.retour)}`));
- const esc=o.escales===''||o.escales==null?'Escales non précisées':+o.escales?`${o.escales} escale${o.escales>1?'s':''}`:'Vol direct';
- add(g,E('p','',esc+' · '+(o.vendeur?'vendu par '+o.vendeur:'vendeur non précisé')),E('small','',(o.source=='google'?'Google Flights':'Aviasales')+`, relevé le ${jour(o.jour)}. Bagage à vérifier avant d'acheter.`));
+ if(!o){add(g,E('p','soft','Pas encore de prix pour cette durée. L\'outil essaie d\'autres dates chaque jour.'));add(a,E('div'),E('div'));return a}
+ add(g,E('div','prix',eur(o.prix)),t.alerte&&E('p','al',`▼ Baisse nette : ${eur(t.alerte.prix)} du ${jour(t.alerte.depart,court)} au ${jour(t.alerte.retour,court)}, ${-t.alerte.ecart} % sous son prix habituel`),E('p','',`Du ${jour(o.depart,court)} au ${jour(o.retour)}`));
+ const esc=o.escales===''||o.escales==null?'Escales non précisées':+o.escales?`${o.escales} escale${o.escales>1?'s':''} à l'aller`:'Direct à l\'aller';
+ add(g,E('p','',esc+' · '+(o.vendeur?'vendu par '+o.vendeur:'vendeur non précisé')),E('small','',(o.source=='google'?'Google Flights':'Aviasales')+`, relevé le ${jour(o.jour)}. Bagage en soute : ${{'inclus':'inclus','en supplément':'en supplément'}[o.bagage]||'à vérifier'}.`));
  const u=new URL('https://www.google.com/travel/flights');u.searchParams.set('q',`Flights from RUN to ${t.code} on ${o.depart} through ${o.retour}`);u.searchParams.set('curr',D.devise);u.searchParams.set('hl','fr');
  const l=E('a','','Vérifier sur Google Flights');l.href=u;l.rel='noopener';l.target='_blank';l.style.color='var(--sea)';add(g,add(E('p'),l));
  const m=E('div');add(a,m);add(m,E('h3','','Quand partir : prix le plus bas par mois'));const mx=Math.max(...t.mois.map(x=>x[1])),mn=Math.min(...t.mois.map(x=>x[1]));
  for(const[k,p]of t.mois){const r=E('div','m'+(p==mn?' best':'')),w=E('span'),b=E('i');b.style.width=100*p/mx+'%';add(w,b);add(r,E('span','',jour(k,{month:'short',year:'2-digit'})),w,E('b','',eur(p)));add(m,r)}
- const h=E('div');add(a,h);add(h,E('h3','','Quand acheter : prix le plus bas relevé chaque jour'));
- if(t.courbe.length>1){const b=E('div','g');add(h,b);courbe(b,t.courbe);const d=E('details'),z=E('div','hist');add(z,tableau([['Jour'],['Prix',1]],[...t.courbe].reverse().map(([j,p])=>[jour(j),eur(p)])));add(h,add(d,E('summary','','Voir les chiffres'),z))}
- add(h,E('p','soft',t.habituel?`Prix habituel : ${eur(t.habituel)}. Aujourd'hui : ${t.ecart==null?'pas de relevé':(t.ecart>0?'+':'')+t.ecart+' %'}.`:`${t.jours_suivis} jour${t.jours_suivis>1?'s':''} suivi${t.jours_suivis>1?'s':''}. Le prix habituel se calcule à partir de ${D.min_jours} jours.`));
+ const h=E('div');add(m,E('small','',`Dates vérifiées par sondage ces ${D.validite} derniers jours, pas toutes les dates du mois.`));add(a,h);add(h,E('h3','',''+(o.source=='google'?'Quand acheter : évolution du prix de ce voyage':'Quand acheter : prix le plus bas relevé chaque jour')+''));
+ if(o.courbe.length>1){const b=E('div','g');add(h,b);courbe(b,o.courbe);const d=E('details'),z=E('div','hist');add(z,tableau([['Jour'],['Prix',1]],[...o.courbe].reverse().map(([j,p])=>[jour(j),eur(p)])));add(h,add(d,E('summary','','Voir les chiffres'),z))}
+ add(h,E('p','soft',o.habituel?`Prix habituel : ${eur(o.habituel)}. Prix relevé : ${o.ecart>0?'+':''}${o.ecart} %.`:`Pas assez d'historique pour un prix habituel (${D.min_jours} jours nécessaires).`));
  if(t.delais.length){add(h,tableau([['Achat avant le départ'],['Écart au prix médian',1]],t.delais.map(([n,p])=>[n,(p>0?'+':'')+p+' %'])))}
  return a}
 function rendre(){for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.d==duree);$('liste').replaceChildren(...D.trajets.filter(t=>t.duree==duree).sort((a,b)=>!!b.alerte-!!a.alerte).map(carte))}

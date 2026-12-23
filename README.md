@@ -18,10 +18,10 @@ Ne jamais écrire une clé dans un fichier du dépôt.
 
 ## Ce que mesure l'outil
 
-- **Aviasales** : prix trouvés par des internautes ces 48 dernières heures, par mois de départ. Sert à l'historique et aux baisses.
-- **Google Flights, via SerpApi** : prix du jour. Une destination par jour, comparaison entre sites pour le même vol, avec le bagage en soute quand il est indiqué.
-- **Baisse nette** : 15 % sous la médiane des 60 derniers jours (dès 14 jours d'historique), ou sous la fourchette habituelle de Google.
-- **Achat avant le départ** : affiché après 90 jours d'historique.
+- **Aviasales** (facultatif) : prix trouvés par des internautes ces 48 dernières heures, par mois de départ. Sert à l'historique et aux baisses.
+- **Google Flights, via SerpApi** : chaque jour, un voyage par destination, en changeant de mois et de durée : un tour complet prend environ 18 jours. Google fournit aussi l'évolution récente du prix de chaque voyage. Une destination par jour, comparaison entre sites pour le même vol, avec le bagage en soute quand il est indiqué.
+- **Baisse nette** : 15 % sous le prix médian du même voyage sur 60 jours (au moins 14 jours d'historique).
+- **Achat avant le départ** : affiché quand un voyage a 90 jours d'historique.
 - La fiabilité des vendeurs n'est pas notée : l'outil distingue seulement compagnie et agence.
 
 Les réglages sont dans `config.json`, l'historique dans `data/`.

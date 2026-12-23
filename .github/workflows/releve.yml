@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: "17 2 * * *" # 6 h 17 à La Réunion
   workflow_dispatch:
+    inputs:
+      en_plus:
+        description: "Recherches Google en plus aujourd'hui (0 à 28)"
+        default: "0"
 permissions:
   contents: read
 concurrency:
@@ -28,6 +32,7 @@ jobs:
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          RECHERCHES_EN_PLUS: ${{ inputs.en_plus }}
         run: python -m vols
       - name: Enregistrer l'historique
         run: |
