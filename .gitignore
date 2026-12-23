@@ -1,0 +1,4 @@
+__pycache__/
+*.tmp
+/demo/
+/site/tableau-de-bord.html

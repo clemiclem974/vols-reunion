@@ -1,0 +1,18 @@
+{
+  "origine": "RUN",
+  "destinations": [
+    {"code": "MRU", "nom": "Maurice"},
+    {"code": "TNR", "nom": "Madagascar (Antananarivo)"},
+    {"code": "JNB", "nom": "Afrique du Sud (Johannesburg)"},
+    {"code": "BKK", "nom": "Bangkok"},
+    {"code": "SXB", "nom": "Strasbourg"}
+  ],
+  "durees_jours": [14, 21],
+  "tolerance_jours": 2,
+  "mois_a_avance": 9,
+  "devise": "EUR",
+  "baisse_nette_pct": 15,
+  "historique_min_jours": 14,
+  "google_max_par_jour": 7,
+  "google_max_par_mois": 240
+}

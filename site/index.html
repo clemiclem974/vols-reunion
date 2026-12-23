@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Vols depuis La Réunion</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c2226);--ink:light-dark(#10292e,#eaf6f5);--soft:light-dark(#49636a,#a5c3c5);--line:light-dark(#c4d8d9,#2b4c52);--sea:light-dark(#00737c,#3fb4b6);--on:light-dark(#fff,#0c2226);--band:light-dark(#d3f0ec,#123a40);--hot:light-dark(#b92c0f,#ff8c66)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",sans-serif;overflow-x:clip}
+header,.band{background:var(--band)}
+.in{max-width:1240px;margin:auto;padding:24px max(4vw,16px)}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 8px}h2{font-size:26px;line-height:1.15;margin:0 0 6px}h3{font-size:16px;margin:0 0 8px}
+p{margin:0 0 8px}.soft,small{color:var(--soft)}small{font-size:14px}
+#demo{background:var(--hot);color:var(--on);font-weight:600;padding:10px 16px;text-align:center}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--sea);background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--sea);color:var(--on);font-weight:600}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+article{border-bottom:1px solid var(--line);padding:28px 0;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,5fr);gap:24px 36px}
+.prix{font-size:44px;font-weight:800;line-height:1.1}
+.al{color:var(--hot);font-weight:600}
+.m{display:grid;grid-template-columns:76px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px;min-height:26px}
+.m i{display:block;height:14px;background:var(--sea);border-radius:0 4px 4px 0}.m b{font-weight:400;text-align:end}
+.m.best{font-weight:600}.m.best b{font-weight:800}
+.g{position:relative}.g svg{display:block;width:100%;height:170px}
+.g text{fill:var(--soft);font-size:13px}.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:start;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;min-height:32px;font-size:14px}.hist{max-height:220px;overflow:auto}
+@media(max-width:1000px){article{grid-template-columns:repeat(2,minmax(0,1fr))}article>:last-child{grid-column:1/-1}}
+@media(max-width:640px){article,.two{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<div id="demo" hidden>Données d'exemple : ces prix sont inventés.</div>
+<header><div class="in"><h1>Vols depuis La Réunion</h1><p id="maj">Chargement…</p><div class="seg" id="seg" role="group" aria-label="Durée du séjour"></div></div></header>
+<main class="in" id="liste"></main>
+<section class="band"><div class="in"><h2>Quel site est le moins cher ?</h2><p class="soft">Comparaison sur le même vol, le même jour. Une destination est comparée chaque jour, à tour de rôle.</p><div class="two"><div><h3>Classement depuis le début</h3><div id="sites"></div></div><div id="comp"></div></div></div></section>
+<footer class="in"><small id="etat"></small></footer>
+<script>
+{
+const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const jour=(s,o={day:'numeric',month:'long',year:'numeric'})=>{const[a,m,j]=s.split('-').map(Number);return new Date(a,m-1,j||1).toLocaleDateString('fr-FR',o)};
+const court={day:'numeric',month:'short'};let D,duree;
+const eur=n=>Number(n).toLocaleString('fr-FR',{style:'currency',currency:D.devise,maximumFractionDigits:0});
+const add=(p,...k)=>(p.append(...k.filter(Boolean)),p);
+function tableau(tetes,lignes){const t=E('table'),h=t.createTHead().insertRow(),b=t.createTBody();tetes.forEach(([x,n])=>{const c=E('th',n?'n':'',x);c.scope='col';h.append(c)});
+ for(const l of lignes){const r=b.insertRow();l.forEach((x,i)=>r.append(E('td',tetes[i][1]?'n':'',x)))}return t}
+function courbe(boite,pts){
+ const NS='http://www.w3.org/2000/svg',s=document.createElementNS(NS,'svg'),tip=E('div','tip');tip.hidden=true;s.setAttribute('role','img');s.setAttribute('aria-label',`Prix le plus bas relevé chaque jour, de ${eur(pts[0][1])} à ${eur(pts.at(-1)[1])}`);boite.append(s,tip);
+ const n=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;s.append(e);return e};let X,Y,c,l;
+ const draw=()=>{const w=s.clientWidth;if(!w)return;s.replaceChildren();const v=pts.map(p=>p[1]),lo=Math.min(...v),hi=Math.max(...v),d=hi-lo||hi*.1||1;const g=52;
+  const t=pts.map(p=>+new Date(p[0]));X=i=>g+(w-g-8)*(t[i]-t[0])/(t.at(-1)-t[0]||1);Y=p=>140-120*(p-lo)/d;
+  for(const p of new Set([lo,hi])){n('line',{x1:g,x2:w,y1:Y(p),y2:Y(p),stroke:'var(--line)'});n('text',{x:0,y:Y(p)+4},eur(p))}
+  n('text',{x:g,y:164},jour(pts[0][0],court));n('text',{x:w-2,y:164,'text-anchor':'end'},jour(pts.at(-1)[0],court));
+  n('path',{d:pts.map((p,i)=>(i?'L':'M')+X(i)+' '+Y(p[1])).join(''),fill:'none',stroke:'var(--sea)','stroke-width':2,'stroke-linejoin':'round'});
+  l=n('line',{y1:10,y2:145,stroke:'var(--soft)',visibility:'hidden'});c=n('circle',{r:4.5,fill:'var(--sea)',stroke:'var(--bg)','stroke-width':2,cx:X(pts.length-1),cy:Y(v.at(-1))})};
+ new ResizeObserver(draw).observe(s);
+ s.addEventListener('pointermove',e=>{if(!X)return;const x=e.clientX-s.getBoundingClientRect().left;let i=0;pts.forEach((_,k)=>{if(Math.abs(X(k)-x)<Math.abs(X(i)-x))i=k});c.setAttribute('cx',X(i));c.setAttribute('cy',Y(pts[i][1]));l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));l.setAttribute('visibility','visible');tip.textContent=jour(pts[i][0],court)+' : '+eur(pts[i][1]);tip.hidden=false;tip.style.left=Math.max(0,Math.min(s.clientWidth-tip.offsetWidth,X(i)-tip.offsetWidth/2))+'px'});
+ s.addEventListener('pointerleave',()=>{tip.hidden=true;l?.setAttribute('visibility','hidden')});
+}
+function carte(t){
+ const a=E('article'),g=E('div'),o=t.meilleure;add(a,g);add(g,E('h2','',t.nom));
+ if(!o){add(g,E('p','soft','Aucun prix trouvé hier ou aujourd\'hui pour cette durée.'));add(a,E('div'),E('div'));return a}
+ add(g,E('div','prix',eur(o.prix)),t.alerte&&E('p','al','▼ '+t.alerte),E('p','',`Du ${jour(o.depart,court)} au ${jour(o.retour)}`));
+ const esc=o.escales===''||o.escales==null?'Escales non précisées':+o.escales?`${o.escales} escale${o.escales>1?'s':''}`:'Vol direct';
+ add(g,E('p','',esc+' · '+(o.vendeur?'vendu par '+o.vendeur:'vendeur non précisé')),E('small','',(o.source=='google'?'Google Flights':'Aviasales')+`, relevé le ${jour(o.jour)}. Bagage à vérifier avant d'acheter.`));
+ const u=new URL('https://www.google.com/travel/flights');u.searchParams.set('q',`Flights from RUN to ${t.code} on ${o.depart} through ${o.retour}`);u.searchParams.set('curr',D.devise);u.searchParams.set('hl','fr');
+ const l=E('a','','Vérifier sur Google Flights');l.href=u;l.rel='noopener';l.target='_blank';l.style.color='var(--sea)';add(g,add(E('p'),l));
+ const m=E('div');add(a,m);add(m,E('h3','','Quand partir : prix le plus bas par mois'));const mx=Math.max(...t.mois.map(x=>x[1])),mn=Math.min(...t.mois.map(x=>x[1]));
+ for(const[k,p]of t.mois){const r=E('div','m'+(p==mn?' best':'')),w=E('span'),b=E('i');b.style.width=100*p/mx+'%';add(w,b);add(r,E('span','',jour(k,{month:'short',year:'2-digit'})),w,E('b','',eur(p)));add(m,r)}
+ const h=E('div');add(a,h);add(h,E('h3','','Quand acheter : prix le plus bas relevé chaque jour'));
+ if(t.courbe.length>1){const b=E('div','g');add(h,b);courbe(b,t.courbe);const d=E('details'),z=E('div','hist');add(z,tableau([['Jour'],['Prix',1]],[...t.courbe].reverse().map(([j,p])=>[jour(j),eur(p)])));add(h,add(d,E('summary','','Voir les chiffres'),z))}
+ add(h,E('p','soft',t.habituel?`Prix habituel : ${eur(t.habituel)}. Aujourd'hui : ${t.ecart==null?'pas de relevé':(t.ecart>0?'+':'')+t.ecart+' %'}.`:`${t.jours_suivis} jour${t.jours_suivis>1?'s':''} suivi${t.jours_suivis>1?'s':''}. Le prix habituel se calcule à partir de ${D.min_jours} jours.`));
+ if(t.delais.length){add(h,tableau([['Achat avant le départ'],['Écart au prix médian',1]],t.delais.map(([n,p])=>[n,(p>0?'+':'')+p+' %'])))}
+ return a}
+function rendre(){for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.d==duree);$('liste').replaceChildren(...D.trajets.filter(t=>t.duree==duree).sort((a,b)=>!!b.alerte-!!a.alerte).map(carte))}
+($('donnees')?Promise.resolve().then(()=>JSON.parse($('donnees').textContent)):fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()})).then(d=>{D=d;$('demo').hidden=!d.demo;
+ const n=d.trajets.filter(t=>t.alerte).length;$('maj').textContent=`Mis à jour le ${jour(d.maj)}. ${n?n+(n>1?' baisses nettes':' baisse nette')+' en ce moment.':'Aucune baisse nette en ce moment.'} Aller-retour, 1 adulte.`;
+ const ds=[...new Set(d.trajets.map(t=>t.duree))];duree=ds[0];$('seg').append(...ds.map(x=>{const b=E('button','',x+' jours');b.type='button';b.dataset.d=x;b.onclick=()=>{duree=x;rendre()};return b}));rendre();
+ $('sites').append(d.sites.length?tableau([['Site'],['Le moins cher',1],['Surcoût moyen',1]],d.sites.slice(0,12).map(s=>[`${s.nom} (${s.type})`,`${s.gagne} fois sur ${s.vu}`,s.surcout.toLocaleString('fr-FR')+' %'])):E('p','soft','Pas encore de comparaison.'));
+ for(const c of [...d.comparaisons].sort((a,b)=>b.jour.localeCompare(a.jour)).slice(0,5)){const x=E('details');x.open=!$('comp').children.length;add(x,E('summary','',`${c.nom}, du ${jour(c.depart,court)} au ${jour(c.retour,court)} (relevé le ${jour(c.jour,court)})`),tableau([['Site'],['Bagage en soute'],['Prix',1]],c.offres.map(o=>[`${o.vendeur} (${o.type})`,o.bagage,eur(o.prix)])));$('comp').append(x)}
+ $('etat').textContent='Sources : '+Object.entries(d.etat).map(([k,v])=>k+' ('+v+')').join(' ; ')+'. Les prix peuvent avoir changé depuis le relevé.';
+}).catch(()=>{$('maj').textContent='Les données ne sont pas encore disponibles.'});
+}
+</script></body></html>

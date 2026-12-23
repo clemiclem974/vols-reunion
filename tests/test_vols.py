@@ -1,0 +1,95 @@
+import json
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
+from faux import api  # noqa: E402
+from vols import analyse  # noqa: E402
+from vols.__main__ import lire_csv, main, mois_a_couvrir  # noqa: E402
+from vols.sources import ErreurSource, bagage  # noqa: E402
+
+CLES = {"TRAVELPAYOUTS_TOKEN": "x", "SERPAPI_KEY": "secret"}
+J = date(2027, 1, 31)
+
+
+class Releve(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.d = Path(t.name)
+        self.addCleanup(patch.stopall)
+        patch("builtins.print").start()
+
+    def lancer(self, lire, jour=J, env=CLES):
+        with patch("vols.sources._lire", lire):
+            code = main(self.d, self.d, jour, env)
+        return code, json.loads((self.d / "data.json").read_text())
+
+    def test_jour_normal(self):
+        code, r = self.lancer(api(J))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(r["trajets"]), 10)
+        self.assertTrue(all(t["meilleure"] for t in r["trajets"]))
+        self.assertEqual(r["sites"][0]["nom"], "Agence A")
+        self.assertIn('id="donnees"', (self.d / "tableau-de-bord.html").read_text())
+        q = json.loads((self.d / "quota.json").read_text())
+        self.assertEqual(q["2027-01-31"], 7)
+        durees = {(date.fromisoformat(o["retour"]) - date.fromisoformat(o["depart"])).days for o in lire_csv(self.d / "offres.csv")}
+        self.assertLessEqual(durees, {14, 21})
+
+    def test_relance_sans_doublon_ni_depassement(self):
+        self.lancer(api(J))
+        a = lire_csv(self.d / "offres.csv")
+        self.lancer(api(J))
+        self.assertEqual(sorted(map(str, a)), sorted(map(str, lire_csv(self.d / "offres.csv"))))
+        self.assertEqual(json.loads((self.d / "quota.json").read_text())["2027-01-31"], 7)
+
+    def test_quota_mensuel(self):
+        (self.d / "quota.json").write_text('{"2027-01": 240}')
+        self.lancer(api(J))
+        self.assertEqual(json.loads((self.d / "quota.json").read_text())["2027-01"], 240)
+
+    def test_panne_garde_historique(self):
+        self.lancer(api(J))
+        n = len(lire_csv(self.d / "offres.csv"))
+
+        def panne(*a, **k):
+            raise ErreurSource("réponse HTTP 500")
+        code, r = self.lancer(panne, J + timedelta(days=1))
+        self.assertEqual(code, 1)
+        self.assertEqual(len(lire_csv(self.d / "offres.csv")), n)
+        self.assertIn("en panne", r["etat"]["Aviasales"])
+        self.assertNotIn("secret", json.dumps(r))
+
+    def test_sans_cle(self):
+        self.assertEqual(self.lancer(api(J), env={})[0], 1)
+
+    def test_baisse_signalee(self):
+        for i in range(15, 0, -1):
+            self.lancer(api(J - timedelta(days=i)), J - timedelta(days=i))
+        _, stable = self.lancer(api(J))
+        _, baisse = self.lancer(api(J, 0.6))
+        self.assertTrue(all("sous le prix habituel" in t["alerte"] for t in baisse["trajets"]))
+        self.assertFalse(any(t["alerte"] for t in stable["trajets"]))
+
+
+class Unites(unittest.TestCase):
+    def test_mois(self):
+        self.assertEqual(mois_a_couvrir(date(2026, 12, 23), 2), ["2026-12-01", "2027-01-01", "2027-02-01"])
+
+    def test_bagage(self):
+        for t, a in ((["1 free carry-on", "1st checked bag: 99-187"], "en supplément"), (["1 free checked bag"], "inclus"),
+                     (["1 free carry-on"], "inconnu"), (None, "inconnu"), (["No checked bags"], "inconnu")):
+            self.assertEqual(bagage(t), a)
+
+    def test_vendeur_seul_non_classe(self):
+        v = {"jour": "2027-01-01", "dest": "MRU", "depart": "a", "retour": "b", "vendeur": "X", "type": "agence", "prix": "10"}
+        self.assertEqual(analyse.sites([v]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
