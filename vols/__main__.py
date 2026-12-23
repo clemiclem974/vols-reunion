@@ -7,11 +7,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import analyse
+from . import analyse, trains
 from .sources import ErreurSource, Google, aviasales
 
 RACINE = Path(__file__).resolve().parent.parent
-OFFRES = ["jour", "source", "dest", "duree", "depart", "retour", "prix", "escales", "vendeur", "prix_site", "habituel_bas", "habituel_haut"]
+OFFRES = ["jour", "source", "dest", "duree", "depart", "retour", "prix", "escales", "vendeur", "prix_site", "habituel_bas", "habituel_haut",
+          "arrivee_code", "arrivee_heure", "retour_code", "retour_heure"]
+TRAINS = ["jour", "dest", "gare", "transporteur", "prix_min", "prix_max"]
 VENDEURS = ["jour", "dest", "depart", "retour", "vendeur", "type", "prix", "bagage"]
 
 
@@ -111,19 +113,28 @@ def meilleur_connu(offres, dest, auj):
     return None, int(o["duree"]), o["depart"], o["retour"]
 
 
-def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, supplement=0):
+def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, supplement=0,
+                  seulement=()):
     mois, jour = auj.isoformat()[:7], auj.isoformat()
 
+    limite_jour = max(cfg["google_max_par_jour"], quota.get(jour, 0)) + supplement
+
     def utiliser():
-        if (quota.get(jour, 0) >= cfg["google_max_par_jour"] + supplement
+        if (quota.get(jour, 0) >= limite_jour
                 or quota.get(mois, 0) >= cfg["google_max_par_mois"]):
             raise QuotaAtteint
         quota[jour] = quota.get(jour, 0) + 1
         quota[mois] = quota.get(mois, 0) + 1
 
     g = Google(cle_api, cfg["devise"], utiliser)
+    reste = g.restantes()
+    if reste is not None:
+        limite_jour = min(limite_jour, quota.get(jour, 0) + reste)
     lignes, vendeurs, erreurs, vides, faits, note = [], [], [], 0, set(), ""
-    dests = [d["code"] for d in cfg["destinations"]]
+    codes = {d["code"]: d.get("recherche", d["code"]) for d in cfg["destinations"]}
+    dests = [d for d in codes if not seulement or d in seulement]
+    paire = auj.toordinal() // 2
+    comparer = auj.toordinal() % 2 == 0
 
     def verifier(dest, v):
         """Relève un voyage ; renvoie (réponse, ligne) ou None."""
@@ -131,7 +142,7 @@ def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, su
         cle, duree, dep, ret = v
         faits.add(cle)
         try:
-            t = g.chercher(cfg["origine"], dest, dep, ret)
+            t = g.chercher(cfg["origine"], codes[dest], dep, ret)
         except ErreurSource as e:
             erreurs.append(str(e))
             return None
@@ -148,15 +159,16 @@ def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, su
         bas, haut = t["habituel"] if len(t["habituel"] or []) == 2 else ("", "")
         ligne = {"source": "google", "dest": dest, "duree": duree, "depart": dep, "retour": ret,
                  "prix": t["prix"], "escales": t["escales"], "vendeur": "", "prix_site": "",
-                 "habituel_bas": bas, "habituel_haut": haut}
+                 "habituel_bas": bas, "habituel_haut": haut,
+                 "arrivee_code": t["arrivee"].get("id", ""), "arrivee_heure": t["arrivee"].get("time", "")}
         lignes.append(ligne)
         return t, ligne
 
     try:
         for passage in range(1 + supplement // cfg["google_max_par_jour"]):
-            tour = (auj.toordinal() + passage) % len(dests)
+            tour = ((paire if comparer else 2 * paire) + passage) % len(dests)
             ordre, trouves = dests[tour:] + dests[:tour], {}
-            for dest in ordre:
+            for dest in ordre[:max(1, cfg["google_max_par_jour"] - 2)]:
                 v = voyage_a_verifier(cfg, auj, dest, connues, essais, faits)
                 if not v:
                     continue
@@ -168,7 +180,7 @@ def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, su
             # Les recherches restantes servent un jour à revérifier deux meilleurs prix,
             # le lendemain à comparer les sites pour une destination.
             anciens = [(d, meilleur_connu(passees, d, auj)) for d in ordre[:2]]
-            if passage == 0 and auj.toordinal() % 2 and any(v for _, v in anciens):
+            if passage == 0 and not comparer and not supplement and any(v for _, v in anciens):
                 for dest, v in anciens:
                     if v and f"{dest}|{v[2]}|{v[3]}" not in {f'{o["dest"]}|{o["depart"]}|{o["retour"]}' for o in lignes}:
                         verifier(dest, v)
@@ -183,6 +195,8 @@ def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, su
                     continue
                 vendeurs += [{"jour": jour, "dest": cible, "depart": ligne["depart"], "retour": ligne["retour"], **s}
                              for s in sites]
+                retour = t.get("retour") or {}
+                ligne["retour_code"], ligne["retour_heure"] = retour.get("id", ""), retour.get("time", "")
                 if sites:
                     # Le prix suivi reste celui de Google, seul comparable d'un relevé à l'autre.
                     ligne["prix_site"], ligne["vendeur"] = sites[0]["prix"], sites[0]["vendeur"]
@@ -202,6 +216,41 @@ def autonome(site, donnees):
     avant, apres = page.split("<script>", 1)
     (site / "tableau-de-bord.html").write_text(
         f'{avant}<script type="application/json" id="donnees">{bloc}</script>\n<script>{apres}', encoding="utf-8")
+
+
+def suivre_trains(cfg, donnees, fichier, jour):
+    """Ajoute les correspondances aux meilleurs vols et garde les changements de tarif."""
+    t, notes, prix, horaires = cfg["train"], [], {}, None
+    ville = t["arrivee"]["gare"]
+    gares = {g["gare"]: (dest, g) for dest, liste in t["gares"].items() for g in liste}
+    suivi = lire_csv(fichier)
+    dernier = {(r["gare"], r["transporteur"]): r for r in suivi}
+    try:
+        for code, (dest, g) in gares.items():
+            prix[code] = trains.tarifs(code, ville)
+            for transporteur, (bas, haut) in prix[code].items():
+                a = dernier.get((g["nom"], transporteur))
+                if not a or [float(a["prix_min"]), float(a["prix_max"])] != [bas, haut]:
+                    suivi.append({"jour": jour, "dest": dest, "gare": g["nom"], "transporteur": transporteur,
+                                  "prix_min": bas, "prix_max": haut})
+        notes.append("tarifs à jour")
+    except ErreurSource as e:
+        notes.append(f"tarifs en panne : {e}")
+        for code, (_, g) in gares.items():
+            prix.setdefault(code, {r["transporteur"]: [float(r["prix_min"]), float(r["prix_max"])]
+                                   for (nom, _), r in dernier.items() if nom == g["nom"]})
+    try:
+        horaires = trains.Horaires(gares, ville)
+        donnees["horaires_fin"] = f"{horaires.fin[:4]}-{horaires.fin[4:6]}-{horaires.fin[6:]}"
+        notes.append("horaires à jour")
+    except ErreurSource as e:
+        notes.append(f"horaires en panne : {e}")
+    ecrire_csv(fichier, TRAINS, suivi)
+    for trajet in donnees["trajets"]:
+        if trajet["code"] in t["gares"] and trajet["meilleure"]:
+            trajet["train"] = trains.correspondances(t, horaires, prix, trajet["meilleure"])
+    donnees["tarifs_train"] = suivi
+    return ", ".join(notes)
 
 
 def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ):
@@ -227,7 +276,8 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
     if cle:
         try:
             l, nouveaux, etat["Google Flights"] = releve_google(
-                cfg, cle, auj, nouvelles, offres, quota, essais, histos, supplement)
+                cfg, cle, auj, nouvelles, offres, quota, essais, histos, supplement,
+                {c.strip().upper() for c in env.get("SEULEMENT", "").split(",") if c.strip()})
             nouvelles = nouvelles + l
             reussites += 1
         except ErreurSource as e:
@@ -246,10 +296,13 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
     ecrire_csv(f_offres, OFFRES, offres)
     ecrire_csv(f_vendeurs, VENDEURS, vendeurs)
     f_quota.write_text(json.dumps({k: v for k, v in quota.items() if k[:7] == j[:7]}, indent=1) + "\n")
-    f_essais.write_text(json.dumps({k: v for k, v in essais.items() if k.split("|")[1] >= j[:7]}, indent=0) + "\n")
+    f_essais.write_text(json.dumps({k: v for k, v in essais.items() if k.split("|")[1] >= j[:7]
+                                    and k.split("|")[0] in {d["code"] for d in cfg["destinations"]}}, indent=0) + "\n")
     histos = {k: v for k, v in histos.items() if k.split("|")[1] >= j}
     f_histos.write_text("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(histos.items())) + "\n}\n")
     donnees = analyse.resume(cfg, offres, vendeurs, histos, auj, etat)
+    if "train" in cfg:
+        etat["SNCF"] = suivre_trains(cfg, donnees, dossier / "trains.csv", j)
     (site / "data.json").write_text(json.dumps(donnees, ensure_ascii=False) + "\n", encoding="utf-8")
     autonome(site, donnees)
     for nom, e in etat.items():

@@ -77,6 +77,14 @@ class Google:
             raise ErreurSource("SerpApi signale une erreur")
         return rep
 
+    def restantes(self):
+        """Recherches encore disponibles d'après SerpApi (appel gratuit), ou None."""
+        try:
+            n = _lire("https://serpapi.com/account.json", {"api_key": self.cle}).get("total_searches_left")
+            return int(n) if n is not None else None
+        except (ErreurSource, TypeError, ValueError, AttributeError):
+            return None
+
     @staticmethod
     def _vols(rep):
         vols = (rep.get("best_flights") or []) + (rep.get("other_flights") or [])
@@ -97,6 +105,7 @@ class Google:
             "prix": float(v["price"]),
             "escales": max(0, len(v.get("flights") or [1]) - 1),
             "compagnies": sorted({f["airline"] for f in v.get("flights") or [] if f.get("airline")}),
+            "arrivee": ((v.get("flights") or [{}])[-1].get("arrival_airport") or {}),
             "habituel": reperes.get("typical_price_range"),
             "historique": reperes.get("price_history") or [],
         }
@@ -106,9 +115,11 @@ class Google:
         if not trouve.get("jeton"):
             return []
         retours = self._vols(self._appel(**trouve["base"], departure_token=trouve["jeton"]))
-        jeton = next((v["booking_token"] for v in retours if v.get("booking_token")), None)
-        if not jeton:
+        choisi = next((v for v in retours if v.get("booking_token")), None)
+        if not choisi:
             return []
+        jeton = choisi["booking_token"]
+        trouve["retour"] = (choisi.get("flights") or [{}])[0].get("departure_airport") or {}
         rep = self._appel(**trouve["base"], booking_token=jeton)
         communs = (rep.get("baggage_prices") or {}).get("together")
         sortie = {}

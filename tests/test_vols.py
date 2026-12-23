@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
-from faux import api  # noqa: E402
-from vols import analyse  # noqa: E402
+from faux import api, telecharger  # noqa: E402
+from vols import analyse, trains  # noqa: E402
 from vols.__main__ import lire_csv, main, mois_a_couvrir  # noqa: E402
 from vols.sources import ErreurSource, bagage  # noqa: E402
 
@@ -23,6 +23,7 @@ class Releve(unittest.TestCase):
         self.d = Path(t.name)
         self.addCleanup(patch.stopall)
         patch("builtins.print").start()
+        patch("vols.trains._telecharger", telecharger).start()
 
     def lancer(self, lire, jour=J, env=CLES):
         with patch("vols.sources._lire", lire):
@@ -32,7 +33,7 @@ class Releve(unittest.TestCase):
     def test_jour_normal(self):
         code, r = self.lancer(api(J))
         self.assertEqual(code, 0)
-        self.assertEqual(len(r["trajets"]), 10)
+        self.assertEqual(len(r["trajets"]), 12)
         self.assertTrue(all(t["meilleure"] for t in r["trajets"]))
         self.assertEqual(r["sites"][0]["nom"], "Agence A")
         self.assertIn('id="donnees"', (self.d / "tableau-de-bord.html").read_text())
@@ -79,13 +80,13 @@ class Releve(unittest.TestCase):
 
     def test_google_seul(self):
         env = {"SERPAPI_KEY": "x"}
-        for i in range(18):
+        for i in range(24):
             j = J + timedelta(days=i)
             _, r = self.lancer(api(j), j, env)
         self.assertTrue(all(t["meilleure"]["ecart"] is not None for t in r["trajets"]))
-        self.assertTrue(all(len(t["mois"]) >= 7 for t in r["trajets"] if t["code"] != "SXB"))
+        self.assertTrue(all(len(t["mois"]) >= 7 for t in r["trajets"] if t["code"] != "BSL"))
         self.assertFalse(any(t["alerte"] for t in r["trajets"]))
-        j = J + timedelta(days=18)
+        j = J + timedelta(days=24)
         _, r = self.lancer(api(j, 0.7), j, env)
         self.assertTrue(any(t["alerte"] for t in r["trajets"]))
 
@@ -109,12 +110,50 @@ class Releve(unittest.TestCase):
 
     def test_meilleur_prix_reverifie(self):
         env, vus = {"SERPAPI_KEY": "x"}, []
-        for i in range(4):
+        for i in range(6):
             j = J + timedelta(days=i)
             self.lancer(api(j), j, env)
             o = [(x["dest"], x["depart"], x["retour"]) for x in lire_csv(self.d / "offres.csv")]
             vus.append(len(o) - len(set(o)))
         self.assertGreaterEqual(vus[-1], 2)
+
+
+    def test_seulement_et_solde(self):
+        self.lancer(api(J), env={"SERPAPI_KEY": "x", "SEULEMENT": "par, BSL", "RECHERCHES_EN_PLUS": "7"})
+        self.assertLessEqual({o["dest"] for o in lire_csv(self.d / "offres.csv")}, {"PAR", "BSL"})
+        self.lancer(api(J + timedelta(days=1), reste=3), J + timedelta(days=1), {"SERPAPI_KEY": "x"})
+        self.assertEqual(json.loads((self.d / "quota.json").read_text())["2027-02-01"], 3)
+
+    def test_train_dans_le_tableau(self):
+        _, r = self.lancer(api(J))
+        self.assertTrue(all("train" in t for t in r["trajets"] if t["code"] == "PAR"))
+        self.assertFalse(any("train" in t for t in r["trajets"] if t["code"] == "MRU"))
+        self.assertEqual(len(lire_csv(self.d / "trains.csv")), 2)
+        self.lancer(api(J + timedelta(days=1)), J + timedelta(days=1))
+        self.assertEqual(len(lire_csv(self.d / "trains.csv")), 2)
+
+    def test_panne_sncf(self):
+        def panne(url):
+            raise ErreurSource("réponse HTTP 500")
+        with patch("vols.trains._telecharger", panne):
+            code, r = self.lancer(api(J))
+        self.assertEqual(code, 0)
+        self.assertIn("en panne", r["etat"]["SNCF"])
+
+
+class Trains(unittest.TestCase):
+    def test_correspondances(self):
+        cfg = json.loads((Path(trains.__file__).parent.parent / "config.json").read_text())["train"]
+        h = trains.Horaires(["87271494", "87113001"], "87212027", telecharger("horaires"))
+        vol = {"dest": "PAR", "arrivee_code": "CDG", "arrivee_heure": "2027-02-10 06:30",
+               "retour_code": "CDG", "retour_heure": "2027-03-03 20:00"}
+        cdg, est = trains.correspondances(cfg, h, {}, vol)["options"]
+        self.assertEqual([t["numero"] for t in cdg["aller"]], ["bon", "tot"])
+        self.assertEqual(cdg["aller"][1]["depart"], "2027-02-11 07:00")
+        self.assertEqual([t["numero"] for t in cdg["retour"]][:1], ["ret"])
+        self.assertEqual(est["aller"][0]["arrivee"], "2027-02-11 01:20")
+        loin = trains.correspondances(cfg, h, {}, {**vol, "arrivee_heure": "2027-08-10 06:30"})["options"][0]
+        self.assertFalse(loin["publie"] or loin["aller"])
 
 
 class Unites(unittest.TestCase):

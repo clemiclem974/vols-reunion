@@ -26,7 +26,8 @@ article{border-bottom:1px solid var(--line);padding:28px 0;display:grid;grid-tem
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
 table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:start;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
 summary{cursor:pointer;min-height:32px;font-size:14px}.hist{max-height:220px;overflow:auto}
-@media(max-width:1000px){article{grid-template-columns:repeat(2,minmax(0,1fr))}article>:last-child{grid-column:1/-1}}
+.train{grid-column:1/-1}.fort{font-weight:600}
+@media(max-width:1000px){article{grid-template-columns:repeat(2,minmax(0,1fr))}article>:nth-child(3){grid-column:1/-1}}
 @media(max-width:640px){article,.two{grid-template-columns:minmax(0,1fr)}}
 </style></head><body>
 <div id="demo" hidden>Données d'exemple : ces prix sont inventés.</div>
@@ -70,7 +71,22 @@ function carte(t){
  if(o.courbe.length>1){const b=E('div','g');add(h,b);courbe(b,o.courbe);const d=E('details'),z=E('div','hist');add(z,tableau([['Jour'],['Prix',1]],[...o.courbe].reverse().map(([j,p])=>[jour(j),eur(p)])));add(h,add(d,E('summary','','Voir les chiffres'),z))}
  add(h,E('p','soft',o.habituel?`Prix habituel : ${eur(o.habituel)}. Prix relevé : ${o.ecart>0?'+':''}${o.ecart} %.`:o.fourchette?`Fourchette habituelle selon Google : ${o.fourchette[1]?eur(o.fourchette[0])+" à "+eur(o.fourchette[1]):"à partir de "+eur(o.fourchette[0])}. Prix relevé : ${o.ecart==null?"au-dessus de ce seuil":o.ecart<0?-o.ecart+' % en dessous':o.ecart>0?o.ecart+' % au-dessus':'dans la fourchette'}.`:`Pas assez de relevés pour un prix habituel (${D.min_jours} nécessaires).`));
  if(t.delais.length){add(h,tableau([['Achat avant le départ'],['Écart au prix médian',1]],t.delais.map(([n,p])=>[n,(p>0?'+':'')+p+' %'])))}
- return a}
+ if(t.train)add(a,train(t,o));return a}
+const heure=s=>s.slice(11).replace(':',' h '),fourch=p=>`${eur(p[0])} à ${eur(p[1])}`;
+function train(t,o){
+ const b=E('div','train'),T=t.train;add(b,E('h3','',`Continuer en train jusqu'à ${T.ville}`));
+ if(T.arrivee)add(b,E('p','',`Arrivée du vol ${T.aeroport?'à '+T.aeroport+' ':''}le ${jour(T.arrivee.slice(0,10),court)} à ${heure(T.arrivee)}.`));
+ const g=E('div','two');add(b,g);
+ for(const x of T.options){const c=E('div');add(g,c);add(c,E('p','fort','Depuis '+x.gare));
+  const ps=Object.entries(x.prix);for(const[n,p]of ps)add(c,E('p','',`${n} : ${fourch(p)} par trajet`));
+  if(ps.length){const m=Math.min(...ps.map(q=>q[1][0])),M=Math.max(...ps.map(q=>q[1][1])),v=+(o.prix_site||o.prix);add(c,E('p','fort',`Vol + train aller-retour : ${fourch([v+2*m,v+2*M])}`))}
+  if(x.note)add(c,E('p','soft',x.note));
+  const l=r=>[r.genre+' '+r.numero,jour(r.depart.slice(0,10),court)+', '+heure(r.depart),heure(r.arrivee)];
+  if(x.aller.length)add(c,E('small','',`Aller, avec ${x.marge} min pour rejoindre la gare`),tableau([['Train'],['Départ'],['Arrivée']],x.aller.map(l)));
+  else add(c,E('p','soft',!T.arrivee?'Heure d\'arrivée du vol inconnue.':x.publie?'Aucun train direct dans les 24 heures.':`Horaires pas encore publiés${D.horaires_fin?' (disponibles jusqu\'au '+jour(D.horaires_fin)+')':''}.`));
+  if(x.retour.length)add(c,E('small','','Retour, derniers trains possibles'),tableau([['Train'],['Départ'],['Arrivée']],x.retour.map(l)))}
+ const k=E('a','','Voir le prix du jour sur SNCF Connect');k.href='https://www.sncf-connect.com/';k.target='_blank';k.rel='noopener';k.style.color='var(--sea)';
+ return add(b,E('small','','Prix : fourchette officielle SNCF, 2de classe, plein tarif. Ce n\'est pas le prix du jour. '),k)}
 function rendre(){for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.d==duree);$('liste').replaceChildren(...D.trajets.filter(t=>t.duree==duree).sort((a,b)=>!!b.alerte-!!a.alerte).map(carte))}
 ($('donnees')?Promise.resolve().then(()=>JSON.parse($('donnees').textContent)):fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()})).then(d=>{D=d;$('demo').hidden=!d.demo;
  const n=d.trajets.filter(t=>t.alerte).length;$('maj').textContent=`Mis à jour le ${jour(d.maj)}. ${n?n+(n>1?' baisses nettes':' baisse nette')+' en ce moment.':'Aucune baisse nette en ce moment.'} Aller-retour, 1 adulte.`;

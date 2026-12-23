@@ -7,6 +7,9 @@ on:
       en_plus:
         description: "Recherches Google en plus aujourd'hui (0 à 28)"
         default: "0"
+      seulement:
+        description: "Destinations Google, par exemple PAR,BSL (vide : toutes)"
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -33,6 +36,7 @@ jobs:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           RECHERCHES_EN_PLUS: ${{ inputs.en_plus }}
+          SEULEMENT: ${{ inputs.seulement }}
         run: python -m vols
       - name: Enregistrer l'historique
         run: |

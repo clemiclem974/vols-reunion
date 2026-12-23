@@ -23,8 +23,8 @@ def resume(cfg, offres, vendeurs, histos, aujourdhui, etat):
             "trajets": sorties, "sites": sites(vendeurs), "comparaisons": dernieres(cfg, vendeurs)}
 
 
-# Âge maximal d'un prix affiché. Google vérifie chaque mois et durée tous les 18 jours environ.
-VALIDITE = {"google": 20, "aviasales": 1}
+# Âge maximal d'un prix affiché. Google vérifie chaque mois et durée tous les 22 jours environ.
+VALIDITE = {"google": 24, "aviasales": 1}
 
 
 def _habituel(cfg, points, jour):

@@ -5,8 +5,21 @@
     {"code": "TNR", "nom": "Madagascar (Antananarivo)"},
     {"code": "JNB", "nom": "Afrique du Sud (Johannesburg)"},
     {"code": "BKK", "nom": "Bangkok"},
-    {"code": "SXB", "nom": "Strasbourg"}
+    {"code": "PAR", "nom": "Paris", "recherche": "CDG,ORY"},
+    {"code": "BSL", "nom": "Bâle-Mulhouse"}
   ],
+  "train": {
+    "arrivee": {"gare": "87212027", "nom": "Strasbourg"},
+    "gares": {
+      "PAR": [
+        {"gare": "87271494", "nom": "Aéroport CDG 2 TGV", "marge_min": {"CDG": 90, "ORY": 180}},
+        {"gare": "87113001", "nom": "Paris Est", "marge_min": {"CDG": 150, "ORY": 150}}
+      ],
+      "BSL": [
+        {"gare": "87182139", "nom": "Saint-Louis", "marge_min": {"*": 75}, "note": "Navette entre l'aéroport et la gare à prévoir. Tarif TER non suivi."}
+      ]
+    }
+  },
   "durees_jours": [14, 21],
   "tolerance_jours": 2,
   "mois_a_avance": 9,
