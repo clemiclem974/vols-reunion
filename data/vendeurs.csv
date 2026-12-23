@@ -1,3 +1,35 @@
 jour,dest,depart,retour,vendeur,type,prix,bagage
 2026-12-23,BKK,2027-08-15,2027-09-05,Air Mauritius,compagnie,1119.0,inclus
 2026-12-23,BKK,2027-08-15,2027-09-05,Gotogate,agence,1139.0,inclus
+2026-12-23,BKK,2027-01-10,2027-01-31,Emirates,compagnie,1245.0,inclus
+2026-12-23,BKK,2027-01-10,2027-01-31,Expedia,agence,2229.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,BudgetAir,agence,222.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,eDreams,agence,222.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,Gotogate,agence,224.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,Trip.com,agence,229.0,inclus
+2026-12-23,MRU,2027-02-10,2027-03-03,lastminute.com,agence,232.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,Expedia,agence,237.0,inconnu
+2026-12-23,MRU,2027-02-10,2027-03-03,Air Mauritius,compagnie,243.0,inclus
+2026-12-23,MRU,2027-02-10,2027-03-03,Air France,compagnie,377.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,eDreams,agence,221.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Flightnetwork,agence,225.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Gotogate,agence,226.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Mytrip,agence,226.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Booking.com,agence,229.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,lastminute.com,agence,232.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Expedia,agence,237.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Air Mauritius,compagnie,243.0,inclus
+2026-12-23,MRU,2027-06-10,2027-07-01,Air France,compagnie,377.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,BudgetAir,agence,378.0,inconnu
+2026-12-23,MRU,2027-06-10,2027-07-01,Trip.com,agence,388.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,eDreams,agence,439.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,BudgetAir,agence,440.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Flightnetwork,agence,450.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Mytrip,agence,452.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Gotogate,agence,452.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Expedia,agence,453.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Trip.com,agence,454.0,inclus
+2026-12-23,TNR,2027-07-10,2027-07-31,Booking.com,agence,457.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,lastminute.com,agence,464.0,inconnu
+2026-12-23,TNR,2027-07-10,2027-07-31,Corsair,compagnie,475.0,inclus
+2026-12-23,TNR,2027-07-10,2027-07-31,Kiwi.com,agence,879.0,inconnu
