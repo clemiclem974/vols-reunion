@@ -62,7 +62,8 @@ jobs:
   publier:
     needs: releve
     # GitHub Pages est gratuit seulement pour un dépôt public.
-    if: needs.releve.outputs.prive == 'false'
+    # On publie même si les sources sont en panne : la page affiche leur état.
+    if: ${{ !cancelled() && needs.releve.outputs.prive == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
