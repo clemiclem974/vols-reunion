@@ -1,0 +1,4 @@
+jour,source,dest,duree,depart,retour,prix,escales,vendeur,habituel_bas
+2026-12-23,google,BKK,21,2027-08-15,2027-09-05,1119.0,2,Air Mauritius,1200
+2026-12-23,google,MRU,21,2027-02-10,2027-03-03,243.0,0,,240
+2026-12-23,google,JNB,21,2027-04-25,2027-05-16,626.0,1,,485
