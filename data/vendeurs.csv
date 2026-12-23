@@ -33,3 +33,5 @@ jour,dest,depart,retour,vendeur,type,prix,bagage
 2026-12-23,TNR,2027-07-10,2027-07-31,lastminute.com,agence,464.0,inconnu
 2026-12-23,TNR,2027-07-10,2027-07-31,Corsair,compagnie,475.0,inclus
 2026-12-23,TNR,2027-07-10,2027-07-31,Kiwi.com,agence,879.0,inconnu
+2026-12-23,BSL,2027-02-10,2027-03-03,lastminute.com,agence,917.0,inconnu
+2026-12-23,BSL,2027-02-10,2027-03-03,Air France,compagnie,924.0,inconnu
