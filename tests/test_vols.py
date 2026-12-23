@@ -82,7 +82,7 @@ class Releve(unittest.TestCase):
         for i in range(18):
             j = J + timedelta(days=i)
             _, r = self.lancer(api(j), j, env)
-        self.assertTrue(all(t["meilleure"]["habituel"] for t in r["trajets"]))
+        self.assertTrue(all(t["meilleure"]["ecart"] is not None for t in r["trajets"]))
         self.assertTrue(all(len(t["mois"]) >= 7 for t in r["trajets"] if t["code"] != "SXB"))
         self.assertFalse(any(t["alerte"] for t in r["trajets"]))
         j = J + timedelta(days=18)
@@ -95,6 +95,26 @@ class Releve(unittest.TestCase):
         self.assertEqual(json.loads((self.d / "quota.json").read_text())["2027-01-31"], 35)
         lignes = lire_csv(self.d / "offres.csv")
         self.assertEqual(len(lignes), len({(o["dest"], o["depart"], o["retour"]) for o in lignes}))
+
+
+    def test_fourchette_google_et_deux_durees(self):
+        def lire(url, p, entetes=None):
+            r = api(J)(url, p)
+            if r.get("price_insights"):
+                r["price_insights"] = {"typical_price_range": [r["best_flights"][0]["price"] * 1.5, 9999]}
+            return r
+        _, r = self.lancer(lire, env={"SERPAPI_KEY": "x", "RECHERCHES_EN_PLUS": "28"})
+        self.assertEqual({t["alerte"]["repere"] for t in r["trajets"] if t["meilleure"]}, {"google"})
+        self.assertEqual({t["duree"] for t in r["trajets"] if t["meilleure"]}, {14, 21})
+
+    def test_meilleur_prix_reverifie(self):
+        env, vus = {"SERPAPI_KEY": "x"}, []
+        for i in range(4):
+            j = J + timedelta(days=i)
+            self.lancer(api(j), j, env)
+            o = [(x["dest"], x["depart"], x["retour"]) for x in lire_csv(self.d / "offres.csv")]
+            vus.append(len(o) - len(set(o)))
+        self.assertGreaterEqual(vus[-1], 2)
 
 
 class Unites(unittest.TestCase):

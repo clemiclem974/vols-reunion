@@ -56,8 +56,15 @@ def _trajet(cfg, lignes, vendeurs, histos, auj):
         o["ecart"] = round(100 * (float(o["prix"]) / o["habituel"] - 1)) if o["habituel"] else None
         o["bagage"] = next((v["bagage"] for v in reversed(vendeurs) if o["vendeur"] and
                             all(v[c] == o[c] for c in ("jour", "dest", "depart", "retour", "vendeur"))), "")
+        o["repere"] = "passe"
+        if o["ecart"] is None and o.get("habituel_bas"):
+            # En attendant assez de relevés : la fourchette habituelle donnée par Google.
+            bas, prix = float(o["habituel_bas"]), float(o["prix"])
+            haut = float(o["habituel_haut"]) if o.get("habituel_haut") else None
+            o["repere"], o["fourchette"] = "google", [bas, haut]
+            o["ecart"] = round(100 * (prix / bas - 1)) if prix < bas else round(100 * (prix / haut - 1)) if haut and prix > haut else 0 if haut else None
         if o["ecart"] is not None and o["ecart"] <= -cfg["baisse_nette_pct"] and jour >= auj - timedelta(days=2):
-            alertes.append({k: o[k] for k in ("depart", "retour", "prix", "ecart")})
+            alertes.append({k: o[k] for k in ("depart", "retour", "prix", "ecart", "repere")})
     mois = {}
     for o in recentes:
         mois.setdefault(o["depart"][:7], float(o["prix"]))
@@ -107,7 +114,7 @@ def sites(vendeurs):
             s["gagne"] += float(v["prix"]) == bas
             s["ecarts"].append(100 * (float(v["prix"]) / bas - 1))
     res = [{"nom": n, "type": s["type"], "vu": s["vu"], "gagne": s["gagne"],
-            "surcout": round(sum(s["ecarts"]) / len(s["ecarts"]), 1)} for n, s in stats.items()]
+            "surcout": round(median(s["ecarts"]), 1)} for n, s in stats.items()]
     return sorted(res, key=lambda r: (-r["gagne"], r["surcout"]))
 
 

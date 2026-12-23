@@ -12,7 +12,7 @@
   "mois_a_avance": 9,
   "devise": "EUR",
   "baisse_nette_pct": 15,
-  "historique_min_jours": 14,
+  "historique_min_jours": 8,
   "google_max_par_jour": 7,
   "google_max_par_mois": 240
 }

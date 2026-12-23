@@ -11,7 +11,7 @@ from . import analyse
 from .sources import ErreurSource, Google, aviasales
 
 RACINE = Path(__file__).resolve().parent.parent
-OFFRES = ["jour", "source", "dest", "duree", "depart", "retour", "prix", "escales", "vendeur", "habituel_bas"]
+OFFRES = ["jour", "source", "dest", "duree", "depart", "retour", "prix", "escales", "vendeur", "prix_site", "habituel_bas", "habituel_haut"]
 VENDEURS = ["jour", "dest", "depart", "retour", "vendeur", "type", "prix", "bagage"]
 
 
@@ -83,9 +83,15 @@ def voyage_a_verifier(cfg, auj, dest, connues, essais, faits):
                 choix.append((e["jour"], len(choix), cle, mois, duree, e))
     if not choix:
         return None
-    # Le premier essai d'une destination commence à un mois différent selon le jour.
     neufs = [c for c in choix if not c[0]]
-    _, _, cle, mois, duree, e = neufs[auj.toordinal() * 5 % len(neufs)] if neufs else min(choix)
+    if neufs:
+        # Alterner les durées, et commencer à un mois différent selon le jour.
+        restants = {d: sum(c[4] == d for c in neufs) for d in cfg["durees_jours"]}
+        cible = max(cfg["durees_jours"], key=lambda d: restants[d])
+        neufs = [c for c in neufs if c[4] == cible]
+        _, _, cle, mois, duree, e = neufs[auj.toordinal() * 5 % len(neufs)]
+    else:
+        _, _, cle, mois, duree, e = min(choix, key=lambda c: c[:2])
     candidates = [o for o in connues if o["dest"] == dest and int(o["duree"]) == duree and o["depart"][:7] == mois[:7]]
     if candidates:
         o = min(candidates, key=lambda x: x["prix"])
@@ -95,7 +101,17 @@ def voyage_a_verifier(cfg, auj, dest, connues, essais, faits):
     return cle, duree, depart.isoformat(), (depart + timedelta(days=duree)).isoformat()
 
 
-def releve_google(cfg, cle_api, auj, connues, quota, essais, histos, supplement=0):
+def meilleur_connu(offres, dest, auj):
+    """Le voyage le moins cher relevé récemment, à revérifier."""
+    ok = [o for o in offres if o["source"] == "google" and o["dest"] == dest and o["depart"] > auj.isoformat()
+          and auj - timedelta(days=20) <= date.fromisoformat(o["jour"]) < auj]
+    if not ok:
+        return None
+    o = min(ok, key=lambda o: float(o["prix"]))
+    return None, int(o["duree"]), o["depart"], o["retour"]
+
+
+def releve_google(cfg, cle_api, auj, connues, passees, quota, essais, histos, supplement=0):
     mois, jour = auj.isoformat()[:7], auj.isoformat()
 
     def utiliser():
@@ -108,6 +124,34 @@ def releve_google(cfg, cle_api, auj, connues, quota, essais, histos, supplement=
     g = Google(cle_api, cfg["devise"], utiliser)
     lignes, vendeurs, erreurs, vides, faits, note = [], [], [], 0, set(), ""
     dests = [d["code"] for d in cfg["destinations"]]
+
+    def verifier(dest, v):
+        """Relève un voyage ; renvoie (réponse, ligne) ou None."""
+        nonlocal vides
+        cle, duree, dep, ret = v
+        faits.add(cle)
+        try:
+            t = g.chercher(cfg["origine"], dest, dep, ret)
+        except ErreurSource as e:
+            erreurs.append(str(e))
+            return None
+        if cle:
+            essais[cle] = {"jour": jour, "vides": essais.get(cle, {}).get("vides", 0) + (not t)}
+        if not t:
+            vides += 1
+            return None
+        points = dict(histos.get(f"{dest}|{dep}|{ret}", []))
+        for p in t["historique"]:
+            points[datetime.fromtimestamp(p[0], ZoneInfo("Indian/Reunion")).date().isoformat()] = p[1]
+        points[jour] = t["prix"]
+        histos[f"{dest}|{dep}|{ret}"] = sorted(points.items())
+        bas, haut = t["habituel"] if len(t["habituel"] or []) == 2 else ("", "")
+        ligne = {"source": "google", "dest": dest, "duree": duree, "depart": dep, "retour": ret,
+                 "prix": t["prix"], "escales": t["escales"], "vendeur": "", "prix_site": "",
+                 "habituel_bas": bas, "habituel_haut": haut}
+        lignes.append(ligne)
+        return t, ligne
+
     try:
         for passage in range(1 + supplement // cfg["google_max_par_jour"]):
             tour = (auj.toordinal() + passage) % len(dests)
@@ -116,30 +160,19 @@ def releve_google(cfg, cle_api, auj, connues, quota, essais, histos, supplement=
                 v = voyage_a_verifier(cfg, auj, dest, connues, essais, faits)
                 if not v:
                     continue
-                cle, duree, dep, ret = v
-                faits.add(cle)
-                try:
-                    t = g.chercher(cfg["origine"], dest, dep, ret)
-                except ErreurSource as e:
-                    erreurs.append(str(e))
-                    continue
-                essais[cle] = {"jour": jour, "vides": essais.get(cle, {}).get("vides", 0) + (not t)}
-                if not t:
-                    vides += 1
-                    continue
-                points = dict(histos.get(f"{dest}|{dep}|{ret}", []))
-                for p in t["historique"]:
-                    points[datetime.fromtimestamp(p[0], ZoneInfo("Indian/Reunion")).date().isoformat()] = p[1]
-                points[jour] = t["prix"]
-                histos[f"{dest}|{dep}|{ret}"] = sorted(points.items())
-                ligne = {"source": "google", "dest": dest, "duree": duree, "depart": dep, "retour": ret,
-                         "prix": t["prix"], "escales": t["escales"], "vendeur": "",
-                         "habituel_bas": (t["habituel"] or [""])[0]}
-                lignes.append(ligne)
-                trouves[dest] = (t, ligne)
+                r = verifier(dest, v)
+                if r:
+                    trouves[dest] = r
             if erreurs and not lignes and not vides:
                 raise ErreurSource(erreurs[0])
-            # Une destination par passage, à tour de rôle : comparaison entre sites.
+            # Les recherches restantes servent un jour à revérifier deux meilleurs prix,
+            # le lendemain à comparer les sites pour une destination.
+            anciens = [(d, meilleur_connu(passees, d, auj)) for d in ordre[:2]]
+            if passage == 0 and auj.toordinal() % 2 and any(v for _, v in anciens):
+                for dest, v in anciens:
+                    if v and f"{dest}|{v[2]}|{v[3]}" not in {f'{o["dest"]}|{o["depart"]}|{o["retour"]}' for o in lignes}:
+                        verifier(dest, v)
+                continue
             cible = next((d for d in ordre if d in trouves), None)
             if cible:
                 t, ligne = trouves[cible]
@@ -151,7 +184,8 @@ def releve_google(cfg, cle_api, auj, connues, quota, essais, histos, supplement=
                 vendeurs += [{"jour": jour, "dest": cible, "depart": ligne["depart"], "retour": ligne["retour"], **s}
                              for s in sites]
                 if sites:
-                    ligne["prix"], ligne["vendeur"] = sites[0]["prix"], sites[0]["vendeur"]
+                    # Le prix suivi reste celui de Google, seul comparable d'un relevé à l'autre.
+                    ligne["prix_site"], ligne["vendeur"] = sites[0]["prix"], sites[0]["vendeur"]
     except QuotaAtteint:
         note = ", limite de recherches atteinte"
     if vides:
@@ -193,7 +227,7 @@ def main(dossier=RACINE / "data", site=RACINE / "site", auj=None, env=os.environ
     if cle:
         try:
             l, nouveaux, etat["Google Flights"] = releve_google(
-                cfg, cle, auj, nouvelles, quota, essais, histos, supplement)
+                cfg, cle, auj, nouvelles, offres, quota, essais, histos, supplement)
             nouvelles = nouvelles + l
             reussites += 1
         except ErreurSource as e:
