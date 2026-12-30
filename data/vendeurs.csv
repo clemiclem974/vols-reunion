@@ -41,3 +41,16 @@ jour,dest,depart,retour,vendeur,type,prix,bagage
 2026-12-26,PAR,2027-04-10,2027-04-24,Mytrip,agence,586.0,inconnu
 2026-12-26,PAR,2027-04-10,2027-04-24,Air Caraibes,compagnie,667.0,inconnu
 2026-12-28,BSL,2027-08-10,2027-08-31,Air France,compagnie,925.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,BudgetAir,agence,223.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Flightnetwork,agence,223.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Gotogate,agence,224.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,eDreams,agence,224.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Mytrip,agence,224.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,lastminute.com,agence,227.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,travelfrom,agence,228.0,inclus
+2026-12-30,MRU,2027-03-10,2027-03-31,Booking.com,agence,229.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Trip.com,agence,231.0,inclus
+2026-12-30,MRU,2027-03-10,2027-03-31,Expedia,agence,236.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Kiwi.com,agence,238.0,inconnu
+2026-12-30,MRU,2027-03-10,2027-03-31,Air Mauritius,compagnie,243.0,inclus
+2026-12-30,MRU,2027-03-10,2027-03-31,Air France,compagnie,377.0,inconnu
