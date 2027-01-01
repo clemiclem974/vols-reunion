@@ -54,3 +54,15 @@ jour,dest,depart,retour,vendeur,type,prix,bagage
 2026-12-30,MRU,2027-03-10,2027-03-31,Kiwi.com,agence,238.0,inconnu
 2026-12-30,MRU,2027-03-10,2027-03-31,Air Mauritius,compagnie,243.0,inclus
 2026-12-30,MRU,2027-03-10,2027-03-31,Air France,compagnie,377.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,eDreams,agence,374.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,BudgetAir,agence,376.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Flightnetwork,agence,377.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,travelfrom,agence,378.0,inclus
+2027-01-01,TNR,2027-04-10,2027-05-01,Gotogate,agence,379.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Mytrip,agence,379.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Expedia,agence,380.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Booking.com,agence,385.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Trip.com,agence,386.0,inclus
+2027-01-01,TNR,2027-04-10,2027-05-01,lastminute.com,agence,393.0,inconnu
+2027-01-01,TNR,2027-04-10,2027-05-01,Corsair,compagnie,401.0,inclus
+2027-01-01,TNR,2027-04-10,2027-05-01,Kiwi.com,agence,876.0,inconnu
